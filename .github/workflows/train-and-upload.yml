@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   train-and-upload:
@@ -32,28 +32,15 @@ jobs:
       - name: Upload to Hugging Face Hub
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: python upload_to_hf.py
+
+      - name: Commit upload error log for debugging
+        if: failure()
         run: |
-          python - <<'EOF'
-          import os
-          from huggingface_hub import HfApi
-
-          token = os.environ["HF_TOKEN"]
-          api = HfApi()
-
-          username = api.whoami(token=token)["name"]
-          repo_id = f"{username}/imdb-sentiment-nn"
-
-          api.create_repo(repo_id, token=token, exist_ok=True, repo_type="model")
-
-          for filename in ["model/model.pt", "model/vectorizer.pkl", "model/config.json", "model/metrics.json"]:
-              api.upload_file(
-                  path_or_fileobj=filename,
-                  path_in_repo=os.path.basename(filename),
-                  repo_id=repo_id,
-                  token=token,
-                  repo_type="model",
-              )
-              print(f"Uploaded {filename}")
-
-          print(f"Model uploaded to https://huggingface.co/{repo_id}")
-          EOF
+          git config --local user.email "action@github.com"
+          git config --local user.name "GitHub Action"
+          git checkout --orphan temp_debug
+          git rm -rf . 2>/dev/null || true
+          git add -f upload_error.txt 2>/dev/null || true
+          git commit --allow-empty -m "upload error log" || true
+          git push -f origin temp_debug:debug || true
